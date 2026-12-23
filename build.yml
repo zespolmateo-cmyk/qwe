@@ -1,0 +1,43 @@
+name: Build Mateo Vocal Suite v1.3.1 (Windows VST3 & Standalone)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v4
+
+      - name: Konfiguruj CMake (Visual Studio 2022 x64)
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DMATEO_BUILD_TESTS=ON
+
+      - name: Kompiluj VST3, Standalone oraz test DSP (Release)
+        run: cmake --build build --config Release --parallel
+
+      - name: Uruchom test DSP
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Przygotuj paczkę z plikami wtyczki
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $vst3 = Get-ChildItem -Path build -Recurse -Filter "Mateo Vocal Suite.vst3" | Select-Object -First 1
+          $exe  = Get-ChildItem -Path build -Recurse -Filter "Mateo Vocal Suite.exe" | Select-Object -First 1
+          if (-not $vst3) { throw 'Brak zbudowanej wtyczki VST3' }
+          if ($vst3) { Copy-Item -Recurse -Force $vst3.FullName dist/ }
+          if ($exe)  { Copy-Item -Force $exe.FullName dist/ }
+          Copy-Item -Force README_PL.md dist/
+
+      - name: Wyślij artefakt do pobrania
+        uses: actions/upload-artifact@v4
+        with:
+          name: MateoVocalSuite-Windows-v1.3.1
+          path: dist/
+          retention-days: 30
